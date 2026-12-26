@@ -1,5 +1,5 @@
 import { TestBed } from '@angular/core/testing';
-import { NEVER, of } from 'rxjs';
+import { NEVER, of, throwError } from 'rxjs';
 import { vi } from 'vitest';
 
 import { App } from './app';
@@ -1712,7 +1712,7 @@ describe('App', () => {
     vi.useRealTimers();
   });
 
-  it('muestra lluvia vectorial en visor y reposo, conservando temperatura y estados sin conexión', async () => {
+  it('muestra el mismo clima vigente en visor y reposo y oculta lecturas no utilizables', async () => {
     vi.useFakeTimers();
     const fixture = TestBed.createComponent(App);
     const component = fixture.componentInstance as any;
@@ -1732,14 +1732,69 @@ describe('App', () => {
     fixture.detectChanges();
     expect(compiled.querySelector('.repose-clock__weather svg')!.innerHTML).toBe(rainPaths);
     expect(compiled.querySelector('.repose-clock__weather')!.textContent).toContain('Lluvia');
-    component.weather.set({ ...component.weather(), status: 'stale' });
+    for (const snapshot of [
+      { ...weather, status: 'stale' },
+      { ...weather, status: 'pending', current: null },
+      { ...weather, status: 'unavailable', current: null },
+      { ...weather, staleAfter: null },
+      { ...weather, staleAfter: 'invalid' },
+      { ...weather, current: { ...weather.current!, temperatureC: NaN } },
+    ]) {
+      component.weather.set(snapshot);
+      fixture.detectChanges();
+      expect(corner()).toBeNull();
+      expect(compiled.querySelector('.repose-clock__weather')).toBeNull();
+      expect(compiled.querySelector('.repose-clock__date')?.textContent).toBeTruthy();
+      expect(compiled.querySelector('.corner-widgets strong')?.textContent).toBeTruthy();
+    }
+    component.weather.set({ ...weather, current: { ...weather.current!, weatherCode: 999 } });
     fixture.detectChanges();
-    expect(corner().querySelector('svg')!.innerHTML).not.toBe(rainPaths);
-    expect(compiled.querySelector('.repose-clock__weather svg')!.innerHTML).toBe(rainPaths);
-    component.weather.set({ ...component.weather(), current: null, status: 'unavailable' });
+    expect(corner().textContent?.trim()).toBe('24°');
+    expect(compiled.querySelector('.repose-clock__weather')?.textContent?.trim()).toBe('24°');
+    expect(compiled.querySelector('app-weather-icon')).toBeNull();
+    fixture.destroy();
+    vi.useRealTimers();
+  });
+
+  it('vence localmente sin respuesta del agente y reaparece al recuperar una lectura', async () => {
+    vi.useFakeTimers();
+    servedManifest = { ...manifest, settings: { ...manifest.settings, temperatureUnit: 'f' } };
+    vi.spyOn(agentApiMock, 'getWeather')
+      .mockReturnValueOnce(of({ ...weather, staleAfter: new Date(Date.now() + 65_000).toISOString() }))
+      .mockReturnValueOnce(throwError(() => new Error('agente sin conexión')));
+    const fixture = TestBed.createComponent(App);
     fixture.detectChanges();
-    expect(compiled.querySelector('.repose-clock__weather svg')!.innerHTML).toBe(corner().querySelector('svg')!.innerHTML);
-    expect(compiled.querySelector('.repose-clock__weather')!.textContent).toContain('--°');
+    await vi.advanceTimersByTimeAsync(0);
+    await makeStagedMediaReady(fixture);
+    const compiled = fixture.nativeElement as HTMLElement;
+    await vi.advanceTimersByTimeAsync(60_000);
+    fixture.detectChanges();
+    expect(compiled.querySelector('.corner-widgets__weather')?.textContent).toContain('75°');
+    await vi.advanceTimersByTimeAsync(5_000);
+    fixture.detectChanges();
+    expect(compiled.querySelector('.corner-widgets__weather')).toBeNull();
+    expect(compiled.querySelector('.corner-widgets__details')?.textContent).toBeTruthy();
+    await vi.advanceTimersByTimeAsync(55_000);
+    fixture.detectChanges();
+    expect(compiled.querySelector('.corner-widgets__weather')?.textContent).toContain('75°');
+    fixture.destroy();
+    vi.useRealTimers();
+  });
+
+  it('respeta ocultar clima también en reposo y no deja contenedores vacíos', async () => {
+    vi.useFakeTimers();
+    servedManifest = { ...servedManifest, settings: {
+      ...servedManifest.settings, showClock: false, showDate: false, showWeather: false,
+    } };
+    servedRepose = { ...awakeRepose, active: true };
+    const fixture = TestBed.createComponent(App);
+    fixture.detectChanges();
+    await vi.advanceTimersByTimeAsync(0);
+    fixture.detectChanges();
+    const compiled = fixture.nativeElement as HTMLElement;
+    expect(compiled.querySelector('.repose-clock')).not.toBeNull();
+    expect(compiled.querySelector('.repose-clock__weather')).toBeNull();
+    expect(compiled.querySelector('.corner-widgets')).toBeNull();
     fixture.destroy();
     vi.useRealTimers();
   });

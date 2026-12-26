@@ -16,11 +16,17 @@
       <div class="repose-clock" aria-live="off">
         <strong>{{ displayTime() }}</strong>
         <span class="repose-clock__date">{{ reposeDate() }}</span>
-        <span class="repose-clock__weather" [title]="weatherDescription()">
-          <app-weather-icon [kind]="reposeWeatherIcon()" />
-          <span>{{ reposeTemperature() }}</span>
-          <small>{{ weatherDescription() }}</small>
-        </span>
+        @if (visibleWeather(); as reading) {
+          <span class="repose-clock__weather">
+            @if (reading.icon) {
+              <app-weather-icon [kind]="reading.icon" />
+            }
+            <span>{{ reading.temperature }}</span>
+            @if (reading.description) {
+              <small>{{ reading.description }}</small>
+            }
+          </span>
+        }
       </div>
 
       @if (reposeMenuVisible()) {
@@ -247,23 +253,27 @@
     </button>
   }
 
-  @if (settings().showClock || settings().showDate || settings().showWeather) {
+  @if (settings().showClock || settings().showDate || visibleWeather()) {
     <aside class="corner-widgets" aria-label="Hora, fecha y clima">
       @if (settings().showClock) {
         <strong>{{ displayTime() }}</strong>
       }
-      <div class="corner-widgets__details">
-        @if (settings().showDate) {
-          <span>{{ displayDate() }}</span>
-        }
-        @if (settings().showWeather) {
-          <span class="corner-widgets__weather" [title]="weatherDescription()"
-            [attr.aria-label]="weatherDescription() + ', ' + displayTemperature()">
-            <app-weather-icon [kind]="weatherIcon()" />
-            <span>{{ displayTemperature() }}</span>
-          </span>
-        }
-      </div>
+      @if (settings().showDate || visibleWeather()) {
+        <div class="corner-widgets__details">
+          @if (settings().showDate) {
+            <span>{{ displayDate() }}</span>
+          }
+          @if (visibleWeather(); as reading) {
+            <span class="corner-widgets__weather" [attr.title]="reading.description"
+              [attr.aria-label]="reading.description ? reading.description + ', ' + reading.temperature : reading.temperature">
+              @if (reading.icon) {
+                <app-weather-icon [kind]="reading.icon" />
+              }
+              <span>{{ reading.temperature }}</span>
+            </span>
+          }
+        </div>
+      }
     </aside>
   }
 
@@ -878,12 +888,14 @@
                   <span>Ubicación detectada</span>
                   <strong>{{ weather().location?.label || 'Pendiente de detección' }}</strong>
                   <small>
-                    @if (weather().status === 'ready') {
-                      {{ weatherDescription() }} · actualización automática
-                    } @else if (weather().status === 'stale') {
+                    @if (weatherReading(); as reading) {
+                      {{ reading.description || reading.temperature }} · actualización automática
+                    } @else if (weatherStatus() === 'stale') {
                       Último dato vencido; se conserva localmente
+                    } @else if (weatherStatus() === 'pending') {
+                      Esperando la primera lectura del clima
                     } @else {
-                      El servidor volverá a intentarlo automáticamente
+                      Clima no disponible; se volverá a intentar automáticamente
                     }
                   </small>
                   @if (weather().location?.source === 'google_wifi') {

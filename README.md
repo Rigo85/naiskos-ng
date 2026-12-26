@@ -47,6 +47,10 @@ sistema lista para instalar ni como un producto comercial.
 - Galería táctil optimizada con miniaturas, selección múltiple, rotación y
   eliminación.
 - Reloj, fecha, clima, métricas de almacenamiento y centro de notificaciones.
+  En presentación y reposo, el clima se muestra solo si está habilitado y la
+  lectura sigue vigente según `staleAfter`. Si el agente deja de responder,
+  el visor comprueba el vencimiento con su reloj. Un código desconocido
+  conserva la temperatura sin icono. El diagnóstico está en **Hora y clima**.
 - Funcionamiento offline con activación atómica de colecciones completas.
 - Configuración persistente que no se sobrescribe al recibir un manifiesto.
 - Alta y vinculación mediante QR, salida del kiosco y apagado controlado.

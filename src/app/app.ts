@@ -421,26 +421,29 @@ export class App implements OnDestroy {
     }).format(this.now());
     return date.charAt(0).toLocaleUpperCase('es-PE') + date.slice(1);
   });
-  protected readonly reposeTemperature = computed(() => {
-    const current = this.weather().current;
-    if (!current) return '--°';
-    return this.settings().temperatureUnit === 'f'
-      ? `${Math.round((current.temperatureC * 9) / 5 + 32)}°`
-      : `${Math.round(current.temperatureC)}°`;
+  protected readonly weatherStatus = computed<WeatherSnapshot['status']>(() => {
+    const { status, current, staleAfter } = this.weather();
+    if (status !== 'ready') return status;
+    if (!current || !Number.isFinite(current.temperatureC) || !staleAfter) return 'unavailable';
+    // El agente puede dejar de responder mientras el visor conserva la última lectura.
+    return Date.parse(staleAfter) > this.now().getTime() ? 'ready' : 'stale';
   });
-  protected readonly reposeWeatherIcon = computed(() => {
+  protected readonly weatherReading = computed(() => {
     const current = this.weather().current;
-    return current ? iconForWeatherCode(current.weatherCode, current.isDay) : 'pending';
+    if (this.weatherStatus() !== 'ready' || !current) return null;
+    const icon = iconForWeatherCode(current.weatherCode, current.isDay);
+    const degrees = this.settings().temperatureUnit === 'f'
+      ? (current.temperatureC * 9) / 5 + 32
+      : current.temperatureC;
+    return {
+      temperature: `${Math.round(degrees)}°`,
+      icon: icon === 'pending' ? null : icon,
+      description: icon === 'pending' ? null : descriptionForWeatherCode(current.weatherCode),
+    };
   });
-  protected readonly weatherIcon = computed(() => {
-    const current = this.weather().current;
-    if (!current || this.weather().status !== 'ready') return 'pending';
-    return iconForWeatherCode(current.weatherCode, current.isDay);
-  });
-  protected readonly weatherDescription = computed(() => {
-    const current = this.weather().current;
-    return current ? descriptionForWeatherCode(current.weatherCode) : 'Clima pendiente';
-  });
+  protected readonly visibleWeather = computed(() =>
+    this.settings().showWeather ? this.weatherReading() : null,
+  );
   protected readonly renderedSlides = computed<RenderedSlide[]>(() => {
     const crossfade = this.crossfade();
     if (crossfade) {
@@ -1738,15 +1741,6 @@ export class App implements OnDestroy {
   private numericBytes(bytes: number | null | undefined): number {
     const value = Number(bytes ?? 0);
     return Number.isFinite(value) && value > 0 ? value : 0;
-  }
-
-  protected displayTemperature(): string {
-    const current = this.weather().current;
-    if (!current || this.weather().status !== 'ready') return '--°';
-    if (this.settings().temperatureUnit === 'f') {
-      return `${Math.round((current.temperatureC * 9) / 5 + 32)}°`;
-    }
-    return `${Math.round(current.temperatureC)}°`;
   }
 
   protected setVolume(event: Event): void {
